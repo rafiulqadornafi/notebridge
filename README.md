@@ -26,6 +26,7 @@ git clone https://github.com/rafiulqadornafi/notebridge.git
 - Quick notes, code snippets, life notes, future plans and a vault
 - Large code storage with chunked saving — only changed parts are rewritten
 - Private PDF and image uploads (up to 20 MB per file)
+- Rename attached files and find them later by searching the file name
 - Image compression before upload
 - Pin, search, tags and Drive/PDF links
 - Manual version save and restore

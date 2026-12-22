@@ -139,7 +139,7 @@
   <main id="layout" class="layout">
     <aside class="sidebar">
       <div class="side-head">
-        <input id="searchInput" class="search" type="search" placeholder="খুঁজো…">
+        <input id="searchInput" class="search" type="search" placeholder="Note বা file-এর নাম খুঁজো…">
         <div id="cats" class="cats"></div>
         <div class="new-row">
           <button id="newBtn" class="btn primary">＋ নতুন note</button>
@@ -346,7 +346,7 @@ function visibleNotes(){
   const q=state.search.trim().toLowerCase();
   return state.notes
     .filter(n=>state.category==="all" || n.category===state.category)
-    .filter(n=>!q || [n.title,n.category,(n.tags||[]).join(" "),n.link].join(" ").toLowerCase().includes(q))
+    .filter(n=>!q || [n.title,n.category,(n.tags||[]).join(" "),n.link,(n.files||[]).map(f=>f.name||"").join(" ")].join(" ").toLowerCase().includes(q))
     .sort((a,b)=>(Number(b.pinned)-Number(a.pinned)) || (b.updatedAt-a.updatedAt));
 }
 function renderNotes(){
@@ -364,6 +364,7 @@ function renderNotes(){
         <span>${formatBytes(n.byteSize||0)}</span>
         <span>${esc(formatDate(n.updatedAt))}</span>
         ${(n.tags||[]).slice(0,3).map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}
+        ${(n.files||[]).map(f=>`<span class="tag">📎 ${esc(f.name||"file")}</span>`).join("")}
       </div>
     </button>`).join("") +
     (state.mode==="firebase" && state.hasMore ? `<button id="loadMoreBtn" class="btn load-more">আরো পুরোনো note লোড করো</button>`:"");
@@ -577,11 +578,13 @@ function renderFiles(){
       <b title="${esc(f.name)}">${esc(f.name)}</b>
       <small>${formatBytes(f.size||0)}</small>
       <button data-file-open="${i}">খুলো</button>
+      <button data-file-rename="${i}">✏️ নাম বদলাও</button>
       <button data-file-download="${i}">Download</button>
       <button data-file-delete="${i}">✕</button>
     </div>`).join("");
   box.querySelectorAll("[data-file-open]").forEach(b=>b.onclick=()=>openFile(files[Number(b.dataset.fileOpen)],false));
   box.querySelectorAll("[data-file-download]").forEach(b=>b.onclick=()=>openFile(files[Number(b.dataset.fileDownload)],true));
+  box.querySelectorAll("[data-file-rename]").forEach(b=>b.onclick=()=>renameFile(Number(b.dataset.fileRename)));
   box.querySelectorAll("[data-file-delete]").forEach(b=>b.onclick=()=>deleteFile(Number(b.dataset.fileDelete)));
 }
 async function authHeaders(){
@@ -604,6 +607,25 @@ async function openFile(file,download){
     }
     setTimeout(()=>URL.revokeObjectURL(url),60000);
   }catch(err){ console.error(err); toast(err.message||"File খোলা যায়নি"); }
+}
+function cleanFileName(input,currentName){
+  let name=String(input||"").trim().replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g," ").slice(0,120).trim();
+  if(!name) return "";
+  const ext=(String(currentName||"").match(/\.[A-Za-z0-9]{1,10}$/)||[""])[0];
+  if(ext && !/\.[A-Za-z0-9]{1,10}$/.test(name)) name+=ext;
+  return name;
+}
+async function renameFile(index){
+  const note=selectedNote(); const file=note?.files?.[index];
+  if(!note||!file) return;
+  const input=prompt("File-এর নতুন নাম দাও (এই নাম দিয়ে পরে search করে খুঁজতে পারবে):",file.name||"");
+  if(input===null) return;
+  const name=cleanFileName(input,file.name);
+  if(!name){ toast("নাম খালি রাখা যাবে না"); return; }
+  if(name===file.name) return;
+  file.name=name;
+  state.dirty=true; await saveCurrent(true); renderFiles(); renderNotes();
+  toast("নাম বদলে গেছে ✓ এখন এই নামে search করলেই পাবে");
 }
 async function deleteFile(index){
   const note=selectedNote(); const file=note?.files?.[index];
@@ -642,6 +664,8 @@ async function uploadFile(original){
   const allowed=file.type==="application/pdf" || file.type.startsWith("image/");
   if(!allowed){ toast("শুধু PDF আর image রাখা যাবে"); return; }
   if(file.size>20*1024*1024){ toast("File 20 MB-এর বেশি — ছোট করে দাও"); return; }
+  const chosen=prompt("File-টা কী নামে রাখবে? (পরে এই নামে search করে খুঁজতে পারবে)",file.name);
+  const displayName=cleanFileName(chosen===null?file.name:chosen,file.name) || file.name;
   try{
     await saveCurrent(true);
     setSave("File upload হচ্ছে… 0%");
@@ -657,8 +681,8 @@ async function uploadFile(original){
       onUploadProgress:({percentage})=>setSave(`File upload হচ্ছে… ${Math.round(percentage)}%`)
     });
     note.files=Array.isArray(note.files)?note.files:[];
-    note.files.push({pathname:blob.pathname,name:file.name,size:file.size,type:file.type,uploadedAt:Date.now()});
-    state.dirty=true; await saveCurrent(true); renderFiles();
+    note.files.push({pathname:blob.pathname,name:displayName,size:file.size,type:file.type,uploadedAt:Date.now()});
+    state.dirty=true; await saveCurrent(true); renderFiles(); renderNotes();
     toast("File save হয়েছে ✓ শুধু তোমার login-এ খুলবে");
   }catch(err){
     console.error(err); setSave("File upload হয়নি");
