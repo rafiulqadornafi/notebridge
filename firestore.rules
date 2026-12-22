@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      allow read, delete: if isOwner(userId);
+
+      allow create, update: if isOwner(userId)
+        && request.resource.data.title is string
+        && request.resource.data.title.size() < 500
+        && request.resource.data.category is string
+        && request.resource.data.byteSize is number
+        && request.resource.data.byteSize <= 10485760;
+
+      match /chunks/{chunkId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.content is string
+          && request.resource.data.content.size() < 300000;
+      }
+
+      match /versions/{versionId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId);
+
+        match /chunks/{chunkId} {
+          allow read, delete: if isOwner(userId);
+          allow create, update: if isOwner(userId)
+            && request.resource.data.content is string
+            && request.resource.data.content.size() < 300000;
+        }
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

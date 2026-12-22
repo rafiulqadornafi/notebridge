@@ -1,0 +1,1 @@
+{"fieldOverrides":[],"indexes":[{"collectionGroup":"notes","fields":[{"fieldPath":"category","order":"ASCENDING"},{"fieldPath":"updatedAt","order":"DESCENDING"}],"queryScope":"COLLECTION"}]}
